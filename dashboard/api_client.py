@@ -86,7 +86,7 @@ def get_customer_data():
     try:
         response = requests.get(
             f"{API_BASE_URL}/customers",
-            timeout=10
+            timeout=60
         )
         response.raise_for_status()
         return response.json()
