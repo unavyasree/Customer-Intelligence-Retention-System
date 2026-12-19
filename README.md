@@ -282,3 +282,26 @@ Completed components include:
 ## Author
 
 Developed as a Machine Learning and Customer Analytics project.
+
+## System Architecture
+```mermaid
+flowchart TD
+    A[Customer Dataset / CSV Upload] --> B[Streamlit Dashboard]
+    B --> C[FastAPI Backend]
+
+    C --> D[CSV Validation and Preprocessing]
+    D --> E[Machine Learning Layer]
+
+    E --> F[Logistic Regression<br/>Churn Prediction]
+    E --> G[K-Means<br/>Customer Segmentation]
+    E --> H[SHAP<br/>Model Explainability]
+
+    F --> I[Neon PostgreSQL]
+    G --> I
+    H --> I
+
+    I --> J[Customer Records and Prediction History]
+    J --> C
+    C --> B
+
+    B --> K[Analytics Dashboard and Retention Insights]
