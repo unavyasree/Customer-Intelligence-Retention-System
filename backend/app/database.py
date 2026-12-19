@@ -5,7 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
 
 # Locate the project root
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -28,14 +28,34 @@ if not all([DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD]):
 
 
 # PostgreSQL connection URL
-DATABASE_URL = URL.create(
-    drivername="postgresql+psycopg",
-    username=DB_USER,
-    password=DB_PASSWORD,
-    host=DB_HOST,
-    port=int(DB_PORT),
-    database=DB_NAME
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if DATABASE_URL:
+    parsed_url = make_url(DATABASE_URL)
+
+    if parsed_url.drivername in ("postgres", "postgresql"):
+        DATABASE_URL = parsed_url.set(
+            drivername="postgresql+psycopg"
+        )
+    else:
+        DATABASE_URL = parsed_url
+
+else:
+    if not all([DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD]):
+        raise ValueError(
+            "Database configuration is incomplete. Check your .env file."
+        )
+
+    DATABASE_URL = URL.create(
+        drivername="postgresql+psycopg",
+        username=DB_USER,
+        password=DB_PASSWORD,
+        host=DB_HOST,
+        port=int(DB_PORT),
+        database=DB_NAME
+    )
+
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 
 
 # Create database engine
