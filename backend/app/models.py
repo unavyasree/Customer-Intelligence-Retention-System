@@ -30,6 +30,7 @@ class Customer(Base):
     PaymentMethod = Column(String)
     MonthlyCharges = Column(Float)
     TotalCharges = Column(Float)
+    Churn = Column(String)
 
     customer_segment = Column(Integer, nullable=True)
 
