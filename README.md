@@ -53,7 +53,51 @@ Customer Data → CSV Validation → Data Preprocessing → Churn Prediction →
 ## Project Structure
 
 ```text
-Customer_Intelligence_Retention_System/
+Customer-Intelligence-Retention-System/
+│
+├── .github/
+│
+├── backend/
+│   ├── app/
+│   │   ├── services/
+│   │   │   ├── __init__.py
+│   │   │   ├── churn_service.py
+│   │   │   ├── combined_service.py
+│   │   │   ├── model_loader.py
+│   │   │   ├── segmentation_service.py
+│   │   │   └── upload_service.py
+│   │   │
+│   │   ├── database.py
+│   │   ├── main.py
+│   │   ├── models.py
+│   │   └── schemas.py
+│   │
+│   ├── create_tables.py
+│   ├── import_customers.py
+│   ├── test_crud.py
+│   ├── test_db.py
+│   ├── test_models.py
+│   └── test_services.py
+│
+├── customer_intelligence_package/
+│   ├── churn_feature_names.csv
+│   ├── churn_prediction_model.pkl
+│   ├── churn_preprocessor.pkl
+│   ├── classification_config.json
+│   ├── customer_segmentation_model.pkl
+│   ├── model_config.json
+│   ├── segmentation_feature_names.csv
+│   ├── segmentation_preprocessor.pkl
+│   ├── selected_threshold.npy
+│   └── shap_feature_importance.csv
+│
+├── dashboard/
+│   ├── api_client.py
+│   └── app.py
+│
+├── data/
+│   └── Dataset and CSV test files
+│
 ├── Notebooks/
 │   ├── 01-data-collection-and-eda.ipynb
 │   ├── 02-data-preprocessing-and-feature-engineering.ipynb
@@ -63,26 +107,22 @@ Customer_Intelligence_Retention_System/
 │   ├── 06-shap-explainability.ipynb
 │   └── 07-model-export-and-packaging.ipynb
 │
-├── backend/
-│   └── app/
-│       ├── services/
-│       ├── database.py
-│       ├── main.py
-│       ├── models.py
-│       └── schemas.py
-│
-├── customer_intelligence_package/
-│   └── Trained models and configurations
-│
-├── dashboard/
-│   ├── app.py
-│   └── api_client.py
+├── screenshots/
+│   ├── Overview.png
+│   ├── Customer Segmentation.png
+│   ├── Churn Analytics.png
+│   ├── Explainability.png
+│   ├── Retention Insights.png
+│   ├── Customer Records.png
+│   └── CSV Uploading & Processing.png
 │
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
 └── README.md
 ```
+
+**Note:** The `.env` file, virtual environment, and Python cache directories are excluded from the repository structure because they are local or generated files.
 
 ## Model Information
 
