@@ -31,6 +31,14 @@ An end-to-end Machine Learning application that analyzes customer behavior, pred
 
 ```text
 Customer_Intelligence_Retention_System/
+├── Notebooks/
+│   ├── 01-data-collection-and-eda.ipynb
+│   ├── 02-data-preprocessing-and-feature-engineering.ipynb
+│   ├── 03-customer-segmentation-kmeans.ipynb
+│   ├── 04-customer-churn-prediction.ipynb
+│   ├── 05-churn-risk-analysis-and-retention-strategy.ipynb
+│   ├── 06-shap-explainability.ipynb
+│   └── 07-model-export-and-packaging.ipynb
 │
 ├── backend/
 │   └── app/
