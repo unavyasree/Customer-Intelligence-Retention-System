@@ -1,7 +1,7 @@
 
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey
 from sqlalchemy.sql import func
-
+from sqlalchemy import Text
 from app.database import Base
 
 
@@ -50,6 +50,26 @@ class PredictionHistory(Base):
     predicted_churn = Column(Boolean, nullable=False)
     risk_category = Column(String, nullable=False)
     customer_segment = Column(Integer, nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
+
+class CustomerUpload(Base):
+    __tablename__ = "customer_uploads"
+
+    id = Column(Integer, primary_key=True, index=True)
+    batch_id = Column(String, index=True, nullable=False)
+    customer_id = Column(String, nullable=True)
+
+    customer_data = Column(Text, nullable=False)
+
+    status = Column(
+        String,
+        default="Pending",
+        nullable=False
+    )
 
     created_at = Column(
         DateTime(timezone=True),

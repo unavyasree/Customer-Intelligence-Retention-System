@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, UploadFile, File, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -9,10 +9,17 @@ from app.services.segmentation_service import predict_segment
 from app.database import get_db
 from app.schemas import CustomerPredictionResponse
 from app.services.combined_service import predict_and_save_customer
-from app.models import Customer, PredictionHistory
-
+from app.models import Customer, PredictionHistory, CustomerUpload
+from app.services.upload_service import (
+    validate_customer_csv,
+    process_customer_batch,
+    stage_customer_batch
+)
 from pathlib import Path
 import pandas as pd
+from fastapi.responses import StreamingResponse
+from io import StringIO
+import json
 
 app = FastAPI(
     title="Customer Intelligence & Retention System",
@@ -259,25 +266,40 @@ def get_retention_insights(db: Session = Depends(get_db)):
     }
 
 
+
 # Customer records endpoint
 @app.get("/customers")
 def get_customers(db: Session = Depends(get_db)):
 
-    customers = db.query(Customer).order_by(
+    # Find the latest prediction ID for each customer
+    latest_prediction_subquery = db.query(
+        func.max(PredictionHistory.id).label(
+            "latest_prediction_id"
+        ),
+        PredictionHistory.customer_record_id
+    ).group_by(
+        PredictionHistory.customer_record_id
+    ).subquery()
+
+    # Fetch customers and their latest predictions together
+    results = db.query(
+        Customer,
+        PredictionHistory
+    ).outerjoin(
+        latest_prediction_subquery,
+        Customer.id ==
+        latest_prediction_subquery.c.customer_record_id
+    ).outerjoin(
+        PredictionHistory,
+        PredictionHistory.id ==
+        latest_prediction_subquery.c.latest_prediction_id
+    ).order_by(
         Customer.id.desc()
     ).all()
 
     customer_records = []
 
-    for customer in customers:
-
-        latest_prediction = db.query(
-            PredictionHistory
-        ).filter(
-            PredictionHistory.customer_record_id == customer.id
-        ).order_by(
-            PredictionHistory.id.desc()
-        ).first()
+    for customer, latest_prediction in results:
 
         customer_records.append({
             "customer_id": customer.customer_id,
@@ -305,3 +327,253 @@ def get_customers(db: Session = Depends(get_db)):
         "total_customers": len(customer_records),
         "customers": customer_records
     }
+
+
+# CSV upload and bulk customer processing endpoint
+@app.post("/upload/customers")
+async def upload_customers(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
+    # Check file type
+    if not file.filename.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only CSV files are supported."
+        )
+
+    try:
+        # Validate uploaded CSV
+        validation = validate_customer_csv(file.file)
+
+        if not validation["valid"]:
+            raise HTTPException(
+                status_code=400,
+                detail=validation
+            )
+
+        # Process customer predictions and segments
+        customer_df = validation["data"]
+
+        results = process_customer_batch(customer_df)
+        staging_result = stage_customer_batch(results, db)
+
+        # Generate complete prediction CSV
+        csv_buffer = StringIO()
+
+        results.to_csv(
+            csv_buffer,
+            index=False
+        )
+
+        csv_buffer.seek(0)
+
+        # Return summary, preview and complete CSV file
+        return {
+            "message": "CSV processed successfully.",
+            "batch_id": staging_result["batch_id"],
+
+            "total_customers": len(results),
+
+            "risk_distribution": {
+                str(key): int(value)
+                for key, value in
+                results["risk_category"].value_counts().items()
+            },
+
+            "segment_distribution": {
+                str(key): int(value)
+                for key, value in
+                results["customer_segment"].value_counts().items()
+            },
+
+            "preview": results.head(10).to_dict(
+                orient="records"
+            ),
+
+            "results_csv": csv_buffer.getvalue()
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"CSV processing failed: {str(error)}"
+        )
+
+
+# Retrieve and review an uploaded customer batch
+@app.get("/upload/{batch_id}")
+def get_upload_batch(
+    batch_id: str,
+    db: Session = Depends(get_db)
+):
+
+    # Retrieve only the batch summary
+    total_records = db.query(
+        func.count(CustomerUpload.id)
+    ).filter(
+        CustomerUpload.batch_id == batch_id
+    ).scalar()
+
+    if not total_records:
+        raise HTTPException(
+            status_code=404,
+            detail="Upload batch not found."
+        )
+
+    # Count records by status
+    status_rows = db.query(
+        CustomerUpload.status,
+        func.count(CustomerUpload.id)
+    ).filter(
+        CustomerUpload.batch_id == batch_id
+    ).group_by(
+        CustomerUpload.status
+    ).all()
+
+    status_counts = {
+        status: count
+        for status, count in status_rows
+    }
+
+    # Count existing customers in one query
+    existing_count = db.query(
+        func.count(CustomerUpload.id)
+    ).filter(
+        CustomerUpload.batch_id == batch_id,
+        CustomerUpload.customer_id.in_(
+            db.query(Customer.customer_id)
+        )
+    ).scalar()
+
+    return {
+        "batch_id": batch_id,
+        "total_records": total_records,
+        "status_distribution": status_counts,
+        "existing_customer_count": existing_count,
+        "new_customer_count": total_records - existing_count
+    }
+
+
+
+# Import reviewed customers without overwriting existing records
+@app.post("/upload/{batch_id}/import")
+def import_customer_batch(
+    batch_id: str,
+    db: Session = Depends(get_db)
+):
+
+    staged_records = db.query(
+        CustomerUpload
+    ).filter(
+        CustomerUpload.batch_id == batch_id
+    ).order_by(
+        CustomerUpload.id
+    ).all()
+
+    if not staged_records:
+        raise HTTPException(
+            status_code=404,
+            detail="Upload batch not found."
+        )
+
+    imported_count = 0
+    existing_count = 0
+    already_processed_count = 0
+
+    try:
+        # Fetch existing customer IDs in one database query
+        existing_ids = set(
+            row[0]
+            for row in db.query(
+                Customer.customer_id
+            ).filter(
+                Customer.customer_id.in_([
+                    record.customer_id
+                    for record in staged_records
+                    if record.customer_id
+                ])
+            ).all()
+        )
+
+        for record in staged_records:
+
+            # Do not process a record more than once
+            if record.status != "Pending":
+                already_processed_count += 1
+                continue
+
+            # Skip customers already present in the database
+            if record.customer_id in existing_ids:
+                record.status = "Skipped - Existing Customer"
+                existing_count += 1
+                continue
+
+            data = json.loads(record.customer_data)
+
+            # Create a new customer record
+            customer = Customer(
+                customer_id=data.get("customer_id"),
+                gender=data.get("gender"),
+                SeniorCitizen=data.get("SeniorCitizen"),
+                Partner=data.get("Partner"),
+                Dependents=data.get("Dependents"),
+                tenure=data.get("tenure"),
+                PhoneService=data.get("PhoneService"),
+                MultipleLines=data.get("MultipleLines"),
+                InternetService=data.get("InternetService"),
+                OnlineSecurity=data.get("OnlineSecurity"),
+                OnlineBackup=data.get("OnlineBackup"),
+                DeviceProtection=data.get("DeviceProtection"),
+                TechSupport=data.get("TechSupport"),
+                StreamingTV=data.get("StreamingTV"),
+                StreamingMovies=data.get("StreamingMovies"),
+                Contract=data.get("Contract"),
+                PaperlessBilling=data.get("PaperlessBilling"),
+                PaymentMethod=data.get("PaymentMethod"),
+                MonthlyCharges=data.get("MonthlyCharges"),
+                TotalCharges=data.get("TotalCharges"),
+                Churn=data.get("Churn"),
+                customer_segment=data.get("customer_segment")
+            )
+
+            db.add(customer)
+            db.flush()
+
+            # Save associated prediction history
+            prediction = PredictionHistory(
+                customer_record_id=customer.id,
+                churn_probability=data["churn_probability"],
+                predicted_churn=data["predicted_churn"],
+                risk_category=data["risk_category"],
+                customer_segment=data["customer_segment"]
+            )
+
+            db.add(prediction)
+
+            record.status = "Imported"
+            imported_count += 1
+
+            # Prevent duplicate IDs within this batch
+            existing_ids.add(record.customer_id)
+
+        db.commit()
+
+        return {
+            "message": "Batch import completed.",
+            "batch_id": batch_id,
+            "imported_count": imported_count,
+            "skipped_existing_count": existing_count,
+            "already_processed_count": already_processed_count
+        }
+
+    except Exception as error:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Batch import failed: {str(error)}"
+        )
