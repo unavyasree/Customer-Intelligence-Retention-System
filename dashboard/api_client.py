@@ -1,8 +1,11 @@
 import requests
-
 import os
 
-API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
+API_BASE_URL = os.getenv(
+    "API_BASE_URL",
+    "https://customer-intelligence-retention-system.onrender.com"
+)
+
 
 def check_api_connection():
     try:
@@ -18,6 +21,7 @@ def check_api_connection():
             "message": str(error)
         }
 
+
 def get_overview_data():
     try:
         response = requests.get(
@@ -26,11 +30,9 @@ def get_overview_data():
         )
         response.raise_for_status()
         return response.json()
-
     except requests.RequestException as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": str(error)}
+
 
 def get_segment_data():
     try:
@@ -40,11 +42,8 @@ def get_segment_data():
         )
         response.raise_for_status()
         return response.json()
-
     except requests.RequestException as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": str(error)}
 
 
 def get_churn_data():
@@ -55,11 +54,8 @@ def get_churn_data():
         )
         response.raise_for_status()
         return response.json()
-
     except requests.RequestException as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": str(error)}
 
 
 def get_explainability_data():
@@ -70,11 +66,8 @@ def get_explainability_data():
         )
         response.raise_for_status()
         return response.json()
-
     except requests.RequestException as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": str(error)}
 
 
 def get_retention_data():
@@ -85,11 +78,8 @@ def get_retention_data():
         )
         response.raise_for_status()
         return response.json()
-
     except requests.RequestException as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": str(error)}
 
 
 def get_customer_data():
@@ -100,8 +90,5 @@ def get_customer_data():
         )
         response.raise_for_status()
         return response.json()
-
     except requests.RequestException as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": str(error)}
