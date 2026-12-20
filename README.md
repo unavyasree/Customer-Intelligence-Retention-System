@@ -5,8 +5,6 @@ An end-to-end Machine Learning application that analyzes customer behavior, pred
 
 ## Features
 
-## Features
-
 - Customer churn prediction using Logistic Regression.
 - Customer segmentation using K-Means clustering.
 - Model explainability using SHAP.
